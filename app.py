@@ -416,15 +416,17 @@ st.divider()
 def home_page():
 
     st.markdown("""
-    <div class="hero">
-        <h1>Better awareness.<br>Healthier smiles.</h1>
+    
 
-        <p>
-            A digital oral screening platform for reviewing
-            oral images and supporting early awareness of
-            oral health conditions.
-        </p>
-    </div>
+      <div class="hero">
+    <h1>Better awareness.<br>Healthier smiles.</h1>
+
+    <p>
+        A digital oral screening platform for reviewing
+        oral images and supporting early awareness of
+        oral health conditions.
+    </p>
+</div>
     """, unsafe_allow_html=True)
 
     st.markdown(
