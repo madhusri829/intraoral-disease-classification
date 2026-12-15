@@ -20,12 +20,13 @@ st.set_page_config(
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+# MODEL FILES ARE IN THE ROOT DIRECTORY
 CANCER_MODEL_PATH = os.path.join(
-    BASE_DIR, "models", "EfficientNet_B0_Oral_Cancer.pth"
+    BASE_DIR, "EfficientNet_B0_Oral_Cancer.pth"
 )
 
 INTRAORAL_MODEL_PATH = os.path.join(
-    BASE_DIR, "models", "EfficientNet_B0_Intraoral.pth"
+    BASE_DIR, "EfficientNet_B0_Intraoral.pth"
 )
 
 DEVICE = torch.device(
@@ -57,7 +58,7 @@ if "intraoral_result" not in st.session_state:
     st.session_state.intraoral_result = None
 
 # =====================================================
-# CSS DESIGN
+# CUSTOM CSS
 # =====================================================
 
 st.markdown("""
@@ -88,7 +89,7 @@ footer {
     padding-bottom: 3rem;
 }
 
-/* HEADER */
+/* ORALCARE HEADER */
 
 .oralcare-header {
     display: flex;
@@ -111,7 +112,7 @@ footer {
     color: #07866e;
 }
 
-/* BUTTONS */
+/* GREEN BUTTONS WITH WHITE TEXT */
 
 .stButton > button {
     background: #07866e !important;
@@ -222,7 +223,7 @@ footer {
     line-height: 1.7;
 }
 
-/* RESULTS */
+/* RESULT CARD */
 
 .result-card {
     background: #ffffff;
@@ -242,7 +243,7 @@ footer {
     background-color: #07866e;
 }
 
-/* UPLOADER */
+/* IMAGE UPLOADER */
 
 [data-testid="stFileUploader"] {
     background: #ffffff;
@@ -283,7 +284,7 @@ footer {
 """, unsafe_allow_html=True)
 
 # =====================================================
-# IMAGE TRANSFORM
+# IMAGE TRANSFORMATION
 # =====================================================
 
 transform = transforms.Compose([
@@ -346,7 +347,7 @@ def load_model(model_path, num_classes):
         return None
 
 # =====================================================
-# PREDICTION
+# PREDICTION FUNCTION
 # =====================================================
 
 def predict_image(model, image, class_names):
@@ -370,7 +371,7 @@ def predict_image(model, image, class_names):
     }
 
 # =====================================================
-# HEADER AND NAVIGATION
+# HEADER AND HORIZONTAL NAVIGATION
 # =====================================================
 
 header_left, header_right = st.columns([1, 2])
@@ -419,7 +420,6 @@ st.divider()
 
 def home_page():
 
-    # HERO HTML: KEEP THE PARAGRAPH INSIDE THIS STRING
     st.markdown("""
     <div class="hero">
         <h1>Better awareness.<br>Healthier smiles.</h1>
@@ -491,7 +491,7 @@ def home_page():
             st.rerun()
 
 # =====================================================
-# ORAL CANCER SCREENING
+# ORAL CANCER SCREENING PAGE
 # =====================================================
 
 def cancer_page():
@@ -510,8 +510,8 @@ def cancer_page():
 
     if model is None:
         st.error(
-            "Cancer model not found. Check the models folder "
-            "and checkpoint filename."
+            "Cancer model not found. Check the root directory "
+            "and the checkpoint filename."
         )
         return
 
@@ -628,11 +628,14 @@ def cancer_page():
 
             for class_name, score in result["probabilities"].items():
 
-                st.write(f"{class_name}: {score * 100:.2f}%")
+                st.write(
+                    f"{class_name}: {score * 100:.2f}%"
+                )
+
                 st.progress(float(score))
 
 # =====================================================
-# INTRAORAL SCREENING
+# INTRAORAL DISEASE SCREENING PAGE
 # =====================================================
 
 def intraoral_page():
@@ -669,7 +672,7 @@ def intraoral_page():
 
     if model is None:
         st.error(
-            "Intraoral model not found. Check the models folder "
+            "Intraoral model not found. Check the root directory "
             "and checkpoint filename."
         )
         return
@@ -765,15 +768,12 @@ def intraoral_page():
 # =====================================================
 
 if st.session_state.page == "Home":
-
     home_page()
 
 elif st.session_state.page == "Oral Cancer Screening":
-
     cancer_page()
 
 elif st.session_state.page == "Intraoral Screening":
-
     intraoral_page()
 
 # =====================================================
