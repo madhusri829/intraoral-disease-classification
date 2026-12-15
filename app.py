@@ -53,14 +53,11 @@ if "page" not in st.session_state:
 if "cancer_result" not in st.session_state:
     st.session_state.cancer_result = None
 
-if "cancer_image" not in st.session_state:
-    st.session_state.cancer_image = None
-
 if "intraoral_result" not in st.session_state:
     st.session_state.intraoral_result = None
 
 # =====================================================
-# CUSTOM CSS
+# CSS DESIGN
 # =====================================================
 
 st.markdown("""
@@ -85,8 +82,6 @@ footer {
     visibility: hidden;
 }
 
-/* MAIN CONTENT */
-
 .block-container {
     max-width: 1250px;
     padding-top: 1.5rem;
@@ -98,11 +93,8 @@ footer {
 .oralcare-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    min-height: 75px;
-    padding: 12px 8px;
-    margin-bottom: 18px;
+    min-height: 70px;
+    padding: 8px 5px;
     overflow: visible;
 }
 
@@ -113,14 +105,13 @@ footer {
     color: #123c45;
     white-space: nowrap;
     line-height: 1.4;
-    overflow: visible;
 }
 
 .brand span {
     color: #07866e;
 }
 
-/* NAVIGATION BUTTONS */
+/* BUTTONS */
 
 .stButton > button {
     background: #07866e !important;
@@ -140,12 +131,12 @@ footer {
 .stButton > button:hover {
     background: #056b58 !important;
     border-color: #056b58 !important;
-    color: white !important;
+    color: #ffffff !important;
 }
 
 .stButton > button:disabled {
     background: #a9c8c0 !important;
-    color: white !important;
+    color: #ffffff !important;
     border-color: #a9c8c0 !important;
 }
 
@@ -156,7 +147,7 @@ footer {
         linear-gradient(
             90deg,
             rgba(5, 47, 52, 0.94),
-            rgba(5, 47, 52, 0.65)
+            rgba(5, 47, 52, 0.62)
         ),
         url("https://images.unsplash.com/photo-1606811971618-4486d14f3f99?auto=format&fit=crop&w=1800&q=85");
 
@@ -168,7 +159,6 @@ footer {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    color: white;
     margin-bottom: 35px;
 }
 
@@ -176,19 +166,24 @@ footer {
     font-family: 'Manrope', sans-serif;
     font-size: 43px;
     font-weight: 800;
-    color: white;
+    color: #ffffff !important;
     max-width: 650px;
     line-height: 1.2;
+    margin-bottom: 20px;
 }
 
 .hero p {
-    color: #e2f1ed;
+    color: #ffffff !important;
     font-size: 17px;
-    max-width: 570px;
+    max-width: 600px;
     line-height: 1.8;
+    margin: 0;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
 }
 
-/* SECTION HEADINGS */
+/* HEADINGS */
 
 .section-heading {
     font-family: 'Manrope', sans-serif;
@@ -207,7 +202,7 @@ footer {
 /* CARDS */
 
 .info-card {
-    background: white;
+    background: #ffffff;
     border: 1px solid #e1ece8;
     border-radius: 15px;
     padding: 24px;
@@ -227,13 +222,13 @@ footer {
     line-height: 1.7;
 }
 
-/* RESULT */
+/* RESULTS */
 
 .result-card {
-    background: white;
+    background: #ffffff;
     border: 1px solid #e1ece8;
     border-radius: 16px;
-    padding: 27px;
+    padding: 25px;
     margin-top: 15px;
 }
 
@@ -243,17 +238,20 @@ footer {
     color: #123c45;
 }
 
-.result-label {
-    font-size: 14px;
-    color: #6b817e;
-    margin-bottom: 5px;
+.stProgress > div > div > div > div {
+    background-color: #07866e;
 }
 
-.result-value {
-    font-size: 23px;
-    font-weight: 800;
-    color: #087c68;
+/* UPLOADER */
+
+[data-testid="stFileUploader"] {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 12px;
+    border: 1px dashed #9bbdb3;
 }
+
+/* FOOTER */
 
 .footer-note {
     text-align: center;
@@ -262,26 +260,30 @@ footer {
     margin-top: 45px;
 }
 
-/* UPLOADER */
+@media (max-width: 700px) {
+    .hero {
+        padding: 40px 25px;
+        min-height: 320px;
+    }
 
-[data-testid="stFileUploader"] {
-    background: white;
-    border-radius: 12px;
-    padding: 12px;
-    border: 1px dashed #9bbdb3;
-}
+    .hero h1 {
+        font-size: 32px;
+    }
 
-/* PROGRESS */
+    .hero p {
+        font-size: 15px;
+    }
 
-.stProgress > div > div > div > div {
-    background-color: #07866e;
+    .brand {
+        font-size: 25px;
+    }
 }
 
 </style>
 """, unsafe_allow_html=True)
 
 # =====================================================
-# IMAGE TRANSFORMATION
+# IMAGE TRANSFORM
 # =====================================================
 
 transform = transforms.Compose([
@@ -334,19 +336,17 @@ def load_model(model_path, num_classes):
             state_dict = checkpoint
 
         model.load_state_dict(state_dict)
-
         model.to(DEVICE)
         model.eval()
 
         return model
 
     except Exception as error:
-        st.error(f"Unable to load model: {error}")
+        st.error(f"Model loading error: {error}")
         return None
 
-
 # =====================================================
-# PREDICTION FUNCTION
+# PREDICTION
 # =====================================================
 
 def predict_image(model, image, class_names):
@@ -369,9 +369,8 @@ def predict_image(model, image, class_names):
         }
     }
 
-
 # =====================================================
-# HEADER
+# HEADER AND NAVIGATION
 # =====================================================
 
 header_left, header_right = st.columns([1, 2])
@@ -384,17 +383,21 @@ with header_left:
     """, unsafe_allow_html=True)
 
 with header_right:
+
     nav1, nav2, nav3 = st.columns(3)
 
     with nav1:
         if st.button("Home", use_container_width=True):
             st.session_state.page = "Home"
+            st.rerun()
 
     with nav2:
         if st.button("Oral Cancer Screening", use_container_width=True):
             st.session_state.page = "Oral Cancer Screening"
+            st.rerun()
 
     with nav3:
+
         allowed = (
             st.session_state.cancer_result is not None
             and st.session_state.cancer_result["class"] == "Non-Cancer"
@@ -406,6 +409,7 @@ with header_right:
             disabled=not allowed
         ):
             st.session_state.page = "Intraoral Screening"
+            st.rerun()
 
 st.divider()
 
@@ -415,17 +419,18 @@ st.divider()
 
 def home_page():
 
-    
-st.markdown("""
-<div class="hero">
-    <h1>Better awareness.<br>Healthier smiles.</h1>
-    <p>
-        A digital oral screening platform for reviewing
-        oral images and supporting early awareness of
-        oral health conditions.
-    </p>
-</div>
-""", unsafe_allow_html=True)
+    # HERO HTML: KEEP THE PARAGRAPH INSIDE THIS STRING
+    st.markdown("""
+    <div class="hero">
+        <h1>Better awareness.<br>Healthier smiles.</h1>
+
+        <p>
+            A digital oral screening platform for reviewing
+            oral images and supporting early awareness of
+            oral health conditions.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
 
     st.markdown(
         '<div class="section-heading">Welcome to OralCare</div>',
@@ -437,9 +442,10 @@ st.markdown("""
         unsafe_allow_html=True
     )
 
-    col1, col2 = st.columns(2)
+    col1, col2 = st.columns(2, gap="large")
 
     with col1:
+
         st.markdown("""
         <div class="info-card">
             <h3>Oral Cancer Screening</h3>
@@ -459,6 +465,7 @@ st.markdown("""
             st.rerun()
 
     with col2:
+
         st.markdown("""
         <div class="info-card">
             <h3>Intraoral Disease Screening</h3>
@@ -483,7 +490,6 @@ st.markdown("""
             st.session_state.page = "Intraoral Screening"
             st.rerun()
 
-
 # =====================================================
 # ORAL CANCER SCREENING
 # =====================================================
@@ -505,11 +511,11 @@ def cancer_page():
     if model is None:
         st.error(
             "Cancer model not found. Check the models folder "
-            "and the checkpoint filename."
+            "and checkpoint filename."
         )
         return
 
-    left, right = st.columns([1, 1], gap="large")
+    left, right = st.columns(2, gap="large")
 
     with left:
 
@@ -544,9 +550,7 @@ def cancer_page():
                 )
 
                 st.session_state.cancer_result = result
-                st.session_state.cancer_image = image
                 st.session_state.intraoral_result = None
-
                 st.rerun()
 
     with right:
@@ -569,22 +573,19 @@ def cancer_page():
             prediction = result["class"]
             confidence = result["confidence"] * 100
 
-            st.markdown(
-                '<div class="result-card">',
-                unsafe_allow_html=True
-            )
-
-            st.markdown(
-                '<div class="result-title">Classification Result</div>',
-                unsafe_allow_html=True
-            )
+            st.markdown("""
+            <div class="result-card">
+                <div class="result-title">Classification Result</div>
+            </div>
+            """, unsafe_allow_html=True)
 
             if prediction == "Cancer":
 
                 st.error("Cancer")
 
-                st.markdown(
-                    f"**Model score:** {confidence:.2f}%"
+                st.metric(
+                    "Model Score",
+                    f"{confidence:.2f}%"
                 )
 
                 st.markdown("### Referral Decision")
@@ -600,8 +601,9 @@ def cancer_page():
 
                 st.success("Non-Cancer")
 
-                st.markdown(
-                    f"**Model score:** {confidence:.2f}%"
+                st.metric(
+                    "Model Score",
+                    f"{confidence:.2f}%"
                 )
 
                 st.markdown("### Referral Decision")
@@ -626,24 +628,21 @@ def cancer_page():
 
             for class_name, score in result["probabilities"].items():
 
-                st.write(
-                    f"{class_name}: {score * 100:.2f}%"
-                )
-
+                st.write(f"{class_name}: {score * 100:.2f}%")
                 st.progress(float(score))
 
-            st.markdown("</div>", unsafe_allow_html=True)
-
-
 # =====================================================
-# INTRAORAL DISEASE SCREENING
+# INTRAORAL SCREENING
 # =====================================================
 
 def intraoral_page():
 
-    result = st.session_state.cancer_result
+    cancer_result = st.session_state.cancer_result
 
-    if result is None or result["class"] != "Non-Cancer":
+    if (
+        cancer_result is None
+        or cancer_result["class"] != "Non-Cancer"
+    ):
 
         st.warning(
             "Please complete Oral Cancer Screening first. "
@@ -675,7 +674,7 @@ def intraoral_page():
         )
         return
 
-    left, right = st.columns([1, 1], gap="large")
+    left, right = st.columns(2, gap="large")
 
     with left:
 
@@ -735,7 +734,9 @@ def intraoral_page():
             </div>
             """, unsafe_allow_html=True)
 
-            st.success(prediction["class"].replace("_", " "))
+            st.success(
+                prediction["class"].replace("_", " ")
+            )
 
             st.metric(
                 "Model Score",
@@ -759,7 +760,6 @@ def intraoral_page():
                 "It is not a confirmed clinical diagnosis."
             )
 
-
 # =====================================================
 # PAGE ROUTING
 # =====================================================
@@ -775,7 +775,6 @@ elif st.session_state.page == "Oral Cancer Screening":
 elif st.session_state.page == "Intraoral Screening":
 
     intraoral_page()
-
 
 # =====================================================
 # FOOTER
