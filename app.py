@@ -4,37 +4,56 @@ import hashlib
 import streamlit as st
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torchvision import models, transforms
 from PIL import Image
 
-# =====================================================
-# PAGE CONFIG
-# =====================================================
+# =========================================================
+# PAGE CONFIGURATION
+# =========================================================
 
 st.set_page_config(
-    page_title="OralCare | Oral Screening",
+    page_title="OralCare | Oral Screening Platform",
     page_icon="🦷",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
+# =========================================================
+# PATHS AND MODEL SETTINGS
+# =========================================================
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_DIR = os.path.join(BASE_DIR, "models")
 
 CANCER_MODEL_PATH = os.path.join(
-    BASE_DIR, "models", "EfficientNet_B0_Oral_Cancer.pth"
+    MODEL_DIR, "EfficientNet_B0_Oral_Cancer.pth"
 )
 
 INTRAORAL_MODEL_PATH = os.path.join(
-    BASE_DIR, "models", "EfficientNet_B0_Intraoral.pth"
+    MODEL_DIR, "EfficientNet_B0_Intraoral.pth"
 )
 
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+DEVICE = torch.device(
+    "cuda" if torch.cuda.is_available() else "cpu"
+)
 
-# =====================================================
-# IMAGE TRANSFORM
-# =====================================================
+CANCER_CLASSES = ["Cancer", "Non-Cancer"]
 
-transform = transforms.Compose([
+INTRAORAL_CLASSES = [
+    "Calculus",
+    "Caries",
+    "Gingivitis",
+    "Hypodontia",
+    "Mouth_Ulcers",
+    "Tooth_Discoloration"
+]
+
+# =========================================================
+# IMAGE TRANSFORMATION
+# =========================================================
+
+TRANSFORM = transforms.Compose([
     transforms.Resize((224, 224)),
     transforms.ToTensor(),
     transforms.Normalize(
@@ -43,726 +62,700 @@ transform = transforms.Compose([
     )
 ])
 
-# =====================================================
-# CANCER MODEL
-# =====================================================
-
-@st.cache_resource
-def load_cancer_model():
-
-    if not os.path.exists(CANCER_MODEL_PATH):
-        raise FileNotFoundError("Cancer model file not found.")
-
-    checkpoint = torch.load(
-        CANCER_MODEL_PATH,
-        map_location=DEVICE,
-        weights_only=True
-    )
-
-    model = models.efficientnet_b0(weights=None)
-
-    model.classifier[1] = nn.Linear(
-        model.classifier[1].in_features, 2
-    )
-
-    model.load_state_dict(checkpoint["model_state_dict"])
-
-    model.to(DEVICE)
-    model.eval()
-
-    mapping = checkpoint.get(
-        "class_mapping",
-        {"Cancer": 0, "Non-Cancer": 1}
-    )
-
-    class_names = sorted(
-        mapping,
-        key=lambda name: mapping[name]
-    )
-
-    return model, class_names
-
-
-# =====================================================
-# INTRAORAL MODEL
-# =====================================================
-
-@st.cache_resource
-def load_intraoral_model():
-
-    if not os.path.exists(INTRAORAL_MODEL_PATH):
-        raise FileNotFoundError("Intraoral model file not found.")
-
-    checkpoint = torch.load(
-        INTRAORAL_MODEL_PATH,
-        map_location=DEVICE,
-        weights_only=True
-    )
-
-    class_names = checkpoint.get("class_names")
-
-    if not class_names:
-        raise ValueError("Class names missing from checkpoint.")
-
-    model = models.efficientnet_b0(weights=None)
-
-    model.classifier[1] = nn.Linear(
-        model.classifier[1].in_features,
-        len(class_names)
-    )
-
-    model.load_state_dict(checkpoint["model_state_dict"])
-
-    model.to(DEVICE)
-    model.eval()
-
-    return model, class_names
-
-
-# =====================================================
-# PREDICTION
-# =====================================================
-
-def predict_image(model, image, class_names):
-
-    image = image.convert("RGB")
-
-    tensor = transform(image).unsqueeze(0).to(DEVICE)
-
-    with torch.no_grad():
-        outputs = model(tensor)
-        probabilities = torch.softmax(outputs, dim=1)[0]
-
-    scores = probabilities.cpu().tolist()
-
-    predicted_index = int(torch.argmax(probabilities).item())
-
-    prediction = class_names[predicted_index]
-    confidence = scores[predicted_index] * 100
-
-    results = {
-        class_names[i]: scores[i] * 100
-        for i in range(len(class_names))
-    }
-
-    return prediction, confidence, results
-
-
-# =====================================================
-# CSS - ALIGNMENT AND DESIGN
-# =====================================================
+# =========================================================
+# CUSTOM CSS
+# =========================================================
 
 st.markdown("""
 <style>
 
-/* Main background */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'DM Sans', sans-serif;
+}
 
 .stApp {
     background: #f7f9f8;
+    color: #173b38;
 }
-
-/* Main content width and spacing */
 
 .block-container {
     max-width: 1180px;
-    padding-top: 1.5rem;
-    padding-bottom: 2rem;
-    padding-left: 2rem;
-    padding-right: 2rem;
+    padding-top: 2rem;
+    padding-bottom: 3rem;
 }
 
-/* Sidebar */
+h1, h2, h3 {
+    font-family: 'Manrope', sans-serif;
+    color: #153d39;
+    font-weight: 800;
+}
+
+p {
+    color: #60716e;
+}
 
 [data-testid="stSidebar"] {
-    background: #ffffff;
-    border-right: 1px solid #e6eeeb;
+    background: #103d38;
 }
 
-[data-testid="stSidebar"] .block-container {
-    padding: 1.5rem 1rem;
+[data-testid="stSidebar"] * {
+    color: white !important;
 }
 
-/* Brand */
-
-.brand {
-    color: #087f75;
-    font-size: 29px;
-    font-weight: 800;
-    letter-spacing: -1px;
-    margin-bottom: 0;
+[data-testid="stSidebar"] .stRadio label {
+    padding: 8px 4px;
 }
-
-.brand-subtitle {
-    color: #71817d;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 2px;
-    margin-top: -5px;
-}
-
-/* Page headings */
-
-.page-heading {
-    color: #173d3a;
-    font-size: 31px;
-    font-weight: 800;
-    margin-top: 15px;
-    margin-bottom: 5px;
-}
-
-.page-description {
-    color: #71817d;
-    font-size: 15px;
-    margin-bottom: 25px;
-}
-
-/* Hero */
 
 .hero {
-    background:
-        linear-gradient(
-            90deg,
-            rgba(3, 47, 46, 0.94),
-            rgba(3, 47, 46, 0.58)
-        ),
-        url("https://images.unsplash.com/photo-1606811971618-4486d14f3f99");
-    background-size: cover;
-    background-position: center;
-    border-radius: 18px;
-    padding: 65px 55px;
-    min-height: 280px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    margin: 28px 0;
+    background: linear-gradient(
+        110deg,
+        #103d38 0%,
+        #17675e 100%
+    );
+    padding: 55px 48px;
+    border-radius: 24px;
+    color: white;
+    margin-bottom: 28px;
 }
 
 .hero h1 {
     color: white;
-    font-size: 43px;
-    font-weight: 800;
-    line-height: 1.15;
-    margin: 0;
+    font-size: 42px;
+    line-height: 1.2;
+    margin-bottom: 12px;
 }
 
 .hero p {
-    color: #e1eeee;
-    font-size: 16px;
-    max-width: 580px;
-    margin-top: 15px;
+    color: #d7e9e5;
+    font-size: 17px;
+    max-width: 650px;
 }
 
-/* Section heading */
-
-.section-heading {
-    color: #173d3a;
-    font-size: 23px;
-    font-weight: 800;
-    margin: 25px 0 8px 0;
+.eyebrow {
+    color: #a9d8ce;
+    font-weight: 700;
+    letter-spacing: 2px;
+    font-size: 12px;
+    text-transform: uppercase;
 }
 
-/* Cards */
-
-[data-testid="stVerticalBlockBorderWrapper"] {
-    background: #ffffff;
-    border: 1px solid #e5eeeb;
-    border-radius: 15px;
-}
-
-/* Upload and result card headings */
-
-.card-heading {
-    color: #173d3a;
-    font-size: 19px;
-    font-weight: 800;
-    margin-bottom: 15px;
-}
-
-/* Result display */
-
-.result-card {
-    background: #f0f8f6;
-    border: 1px solid #d9ebe6;
-    border-radius: 12px;
-    padding: 22px;
-    margin: 12px 0 18px 0;
-    min-height: 115px;
-}
-
-.result-label {
-    color: #087f75;
+.section-label {
+    color: #218578;
     font-size: 12px;
     font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+
+.info-card {
+    background: white;
+    border: 1px solid #e3ece9;
+    border-radius: 18px;
+    padding: 25px;
+    min-height: 190px;
+    margin-bottom: 16px;
+}
+
+.info-card h3 {
+    margin-top: 8px;
+    font-size: 21px;
+}
+
+.info-card p {
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.result-card {
+    background: white;
+    border: 1px solid #e2ece8;
+    border-radius: 18px;
+    padding: 25px;
+    margin-bottom: 16px;
+}
+
+.result-heading {
+    font-size: 13px;
+    color: #758581;
+    font-weight: 700;
+    text-transform: uppercase;
     letter-spacing: 1px;
 }
 
 .result-value {
-    color: #173d3a;
-    font-size: 27px;
+    color: #126b5f;
+    font-family: 'Manrope', sans-serif;
+    font-size: 29px;
     font-weight: 800;
-    margin-top: 9px;
-    overflow-wrap: anywhere;
+    margin-top: 8px;
 }
 
-/* Buttons */
+.small-note {
+    font-size: 12px;
+    color: #84918e;
+}
 
-div.stButton > button {
-    width: 100%;
-    min-height: 45px;
-    background: #087f75;
+.stButton > button {
+    background: #14786c;
     color: white;
     border: none;
-    border-radius: 9px;
+    border-radius: 10px;
+    padding: 12px 24px;
     font-weight: 700;
+    min-height: 45px;
+    width: 100%;
 }
 
-div.stButton > button:hover {
-    background: #06665f;
+.stButton > button:hover {
+    background: #105c53;
     color: white;
+    border: none;
 }
 
-/* Metrics */
-
-[data-testid="stMetric"] {
-    background: #ffffff;
-    border: 1px solid #e6eeeb;
-    border-radius: 12px;
+div[data-testid="stFileUploader"] {
+    background: white;
+    border: 1px dashed #9ebdb5;
+    border-radius: 14px;
     padding: 15px;
 }
 
-/* Footer */
-
 .footer {
-    color: #71817d;
-    font-size: 12px;
     text-align: center;
-    padding: 25px 0 10px 0;
+    padding: 25px 10px;
+    color: #81908c;
+    font-size: 12px;
+    border-top: 1px solid #e5ece9;
+    margin-top: 35px;
 }
 
-/* Mobile alignment */
-
 @media (max-width: 768px) {
+    .hero {
+        padding: 30px 22px;
+    }
+
+    .hero h1 {
+        font-size: 30px;
+    }
 
     .block-container {
         padding-left: 1rem;
         padding-right: 1rem;
     }
-
-    .hero {
-        padding: 35px 25px;
-        min-height: 230px;
-    }
-
-    .hero h1 {
-        font-size: 31px;
-    }
-
-    .page-heading {
-        font-size: 25px;
-    }
-
 }
 
 </style>
 """, unsafe_allow_html=True)
 
+# =========================================================
+# MODEL LOADING
+# =========================================================
 
-# =====================================================
-# SESSION STATE
-# =====================================================
+def load_checkpoint(path):
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Model file not found: {path}"
+        )
 
-if "navigation" not in st.session_state:
-    st.session_state.navigation = "Home"
-
-if "cancer_prediction" not in st.session_state:
-    st.session_state.cancer_prediction = None
-
-if "intraoral_prediction" not in st.session_state:
-    st.session_state.intraoral_prediction = None
-
-
-# =====================================================
-# SIDEBAR
-# =====================================================
-
-st.sidebar.markdown(
-    '<div class="brand">🦷 OralCare</div>',
-    unsafe_allow_html=True
-)
-
-st.sidebar.markdown(
-    '<div class="brand-subtitle">ORAL SCREENING PLATFORM</div>',
-    unsafe_allow_html=True
-)
-
-st.sidebar.divider()
-
-st.sidebar.markdown("### Navigation")
-
-page = st.sidebar.radio(
-    "Select module",
-    [
-        "Home",
-        "Oral Cancer Screening",
-        "Intraoral Disease Classification"
-    ],
-    key="navigation",
-    label_visibility="collapsed"
-)
-
-st.sidebar.divider()
-
-st.sidebar.caption("AI-ASSISTED ORAL SCREENING")
-st.sidebar.caption("Research prototype")
+    try:
+        return torch.load(
+            path,
+            map_location=DEVICE,
+            weights_only=True
+        )
+    except TypeError:
+        return torch.load(
+            path,
+            map_location=DEVICE
+        )
 
 
-# =====================================================
-# TOP BRAND HEADER
-# =====================================================
+def extract_state_dict(checkpoint):
+    if isinstance(checkpoint, dict):
+        if "model_state_dict" in checkpoint:
+            return checkpoint["model_state_dict"]
 
-st.markdown("""
-<div style="
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    padding: 5px 0 18px 0;
-    border-bottom: 1px solid #e5eeeb;
-">
-    <div>
-        <div class="brand">🦷 OralCare</div>
-        <div class="brand-subtitle">ORAL SCREENING PLATFORM</div>
-    </div>
-    <div style="
-        color:#71817d;
-        font-size:13px;
-        font-weight:600;
-    ">
-        AI-Assisted Screening
-    </div>
-</div>
-""", unsafe_allow_html=True)
+        if "state_dict" in checkpoint:
+            return checkpoint["state_dict"]
+
+    return checkpoint
 
 
-# =====================================================
+def load_efficientnet(path, number_of_classes):
+    checkpoint = load_checkpoint(path)
+
+    state_dict = extract_state_dict(checkpoint)
+
+    model = models.efficientnet_b0(weights=None)
+
+    model.classifier[1] = nn.Linear(
+        model.classifier[1].in_features,
+        number_of_classes
+    )
+
+    model.load_state_dict(state_dict)
+
+    model = model.to(DEVICE)
+    model.eval()
+
+    return model, checkpoint
+
+
+@st.cache_resource
+def load_cancer_model():
+    model, checkpoint = load_efficientnet(
+        CANCER_MODEL_PATH,
+        2
+    )
+
+    class_mapping = (
+        checkpoint.get("class_mapping")
+        or checkpoint.get("class_to_idx")
+    ) if isinstance(checkpoint, dict) else None
+
+    return model, class_mapping
+
+
+@st.cache_resource
+def load_intraoral_model():
+    model, checkpoint = load_efficientnet(
+        INTRAORAL_MODEL_PATH,
+        6
+    )
+
+    class_names = (
+        checkpoint.get("class_names", INTRAORAL_CLASSES)
+        if isinstance(checkpoint, dict)
+        else INTRAORAL_CLASSES
+    )
+
+    if len(class_names) != 6:
+        class_names = INTRAORAL_CLASSES
+
+    return model, class_names
+
+
+# =========================================================
+# PREDICTION FUNCTION
+# =========================================================
+
+def predict_image(model, image):
+    image = image.convert("RGB")
+
+    input_tensor = TRANSFORM(image).unsqueeze(0)
+    input_tensor = input_tensor.to(DEVICE)
+
+    with torch.no_grad():
+        outputs = model(input_tensor)
+        probabilities = F.softmax(outputs, dim=1)[0]
+
+    return probabilities.cpu().tolist()
+
+
+def get_cancer_classes(class_mapping):
+    if isinstance(class_mapping, dict):
+        try:
+            ordered = sorted(
+                class_mapping.items(),
+                key=lambda item: int(item[1])
+            )
+            names = [item[0] for item in ordered]
+
+            if len(names) == 2:
+                return names
+        except (ValueError, TypeError):
+            pass
+
+    return CANCER_CLASSES
+
+
+def format_class_name(name):
+    return name.replace("_", " ")
+
+
+# =========================================================
+# COMMON HEADER
+# =========================================================
+
+def page_header(label, heading, description):
+    st.markdown(
+        f"""
+        <div class="section-label">{label}</div>
+        <h1>{heading}</h1>
+        <p>{description}</p>
+        """,
+        unsafe_allow_html=True
+    )
+
+
+# =========================================================
 # HOME PAGE
-# =====================================================
+# =========================================================
 
-if page == "Home":
+def home_page():
 
     st.markdown("""
     <div class="hero">
+        <div class="eyebrow">WELCOME TO ORALCARE</div>
         <h1>Better awareness.<br>Healthier smiles.</h1>
         <p>
-            An AI-assisted oral image screening platform
-            designed to support awareness of oral health conditions.
+            An AI-assisted oral screening platform that helps
+            analyse oral images using separate classification models.
         </p>
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown(
-        '<div class="section-heading">Choose Your Screening</div>',
-        unsafe_allow_html=True
-    )
-
-    st.write("Select a screening model to continue.")
+    st.markdown("### Choose your screening model")
 
     col1, col2 = st.columns(2, gap="large")
 
     with col1:
+        st.markdown("""
+        <div class="info-card">
+            <div class="section-label">MODEL 01</div>
+            <h3>🦷 Oral Cancer Screening</h3>
+            <p>
+                Analyse an oral image using the binary
+                cancer classification model.
+            </p>
+            <p><b>Categories:</b> Cancer and Non-Cancer</p>
+        </div>
+        """, unsafe_allow_html=True)
 
-        with st.container(border=True):
-
-            st.markdown("### 🩺 Oral Cancer Screening")
-
-            st.write(
-                "Binary classification of oral images "
-                "using the EfficientNet-B0 cancer model."
-            )
-
-            st.write("**Classes:** Cancer and Non-Cancer")
-
-            if st.button(
-                "Start Oral Cancer Screening",
-                key="home_cancer",
-                use_container_width=True
-            ):
-                st.session_state.navigation = "Oral Cancer Screening"
-                st.rerun()
+        if st.button(
+            "Start Oral Cancer Screening",
+            key="home_cancer"
+        ):
+            st.session_state.page = "Oral Cancer Screening"
+            st.rerun()
 
     with col2:
+        st.markdown("""
+        <div class="info-card">
+            <div class="section-label">MODEL 02</div>
+            <h3>🔬 Intraoral Disease Classification</h3>
+            <p>
+                Analyse an intraoral image using the
+                six-class disease classification model.
+            </p>
+            <p>
+                <b>Categories:</b> Calculus, Caries, Gingivitis,
+                Hypodontia, Mouth Ulcers and Tooth Discoloration
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
 
-        with st.container(border=True):
+        if st.button(
+            "Start Intraoral Classification",
+            key="home_intraoral"
+        ):
+            st.session_state.page = "Intraoral Disease Classification"
+            st.rerun()
 
-            st.markdown("### 🦷 Intraoral Disease Classification")
+    st.markdown("""
+    <div class="footer">
+        OralCare | AI-assisted oral image screening platform
+    </div>
+    """, unsafe_allow_html=True)
 
-            st.write(
-                "Classification of oral images into six "
-                "intraoral disease categories."
+
+# =========================================================
+# CANCER SCREENING PAGE
+# =========================================================
+
+def cancer_screening_page():
+
+    page_header(
+        "MODEL 01",
+        "Oral Cancer Screening",
+        "Upload a clear oral image to view the classification result."
+    )
+
+    try:
+        model, class_mapping = load_cancer_model()
+        class_names = get_cancer_classes(class_mapping)
+
+    except Exception as error:
+        st.error(f"Unable to load the cancer model: {error}")
+        return
+
+    upload_col, result_col = st.columns(
+        [1, 1],
+        gap="large"
+    )
+
+    with upload_col:
+        st.markdown("### Upload Image")
+
+        uploaded_file = st.file_uploader(
+            "Choose an oral image",
+            type=["jpg", "jpeg", "png"],
+            key="cancer_upload"
+        )
+
+        if uploaded_file:
+            image = Image.open(uploaded_file).convert("RGB")
+            st.image(
+                image,
+                caption="Uploaded oral image",
+                use_container_width=True
             )
 
-            st.write("**Classes:** 6 disease categories")
+    with result_col:
+        st.markdown("### Screening Result")
 
+        if uploaded_file:
             if st.button(
-                "Start Intraoral Screening",
-                key="home_intraoral",
-                use_container_width=True
+                "Predict Cancer Result",
+                key="predict_cancer"
             ):
-                st.session_state.navigation = "Intraoral Disease Classification"
-                st.rerun()
+                with st.spinner("Analysing image..."):
+                    image = Image.open(uploaded_file).convert("RGB")
+                    probabilities = predict_image(model, image)
 
-    st.markdown(
-        '<div class="section-heading">Available Disease Categories</div>',
-        unsafe_allow_html=True
-    )
+                predicted_index = max(
+                    range(len(probabilities)),
+                    key=lambda i: probabilities[i]
+                )
 
-    categories = [
-        "Calculus",
-        "Caries",
-        "Gingivitis",
-        "Hypodontia",
-        "Mouth Ulcers",
-        "Tooth Discoloration"
-    ]
+                predicted_class = class_names[predicted_index]
+                confidence = probabilities[predicted_index] * 100
 
-    cols = st.columns(3, gap="medium")
+                st.session_state.cancer_result = {
+                    "class": predicted_class,
+                    "confidence": confidence,
+                    "probabilities": probabilities,
+                    "classes": class_names
+                }
 
-    for i, category in enumerate(categories):
+        result = st.session_state.get("cancer_result")
 
-        with cols[i % 3]:
-            with st.container(border=True):
-                st.markdown(f"**{category}**")
-
-
-# =====================================================
-# SHARED SCREENING PAGE
-# =====================================================
-
-def screening_page(
-    title,
-    description,
-    model_function,
-    state_key,
-    hash_key,
-    upload_key,
-    button_key,
-    is_cancer=False
-):
-
-    st.markdown(
-        f'<div class="page-heading">{title}</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        f'<div class="page-description">{description}</div>',
-        unsafe_allow_html=True
-    )
-
-    left, right = st.columns(
-        [1, 1],
-        gap="large",
-        vertical_alignment="top"
-    )
-
-    with left:
-
-        with st.container(border=True):
-
+        if result:
             st.markdown(
-                '<div class="card-heading">Upload Image</div>',
+                f"""
+                <div class="result-card">
+                    <div class="result-heading">Predicted Classification</div>
+                    <div class="result-value">
+                        {format_class_name(result["class"])}
+                    </div>
+                    <p>Model score: {result["confidence"]:.2f}%</p>
+                </div>
+                """,
                 unsafe_allow_html=True
             )
 
-            uploaded_file = st.file_uploader(
-                "Choose an oral image",
-                type=["jpg", "jpeg", "png"],
-                key=upload_key
-            )
+            st.markdown("#### Prediction Analysis")
 
-            if uploaded_file is not None:
+            for i, class_name in enumerate(result["classes"]):
+                score = result["probabilities"][i] * 100
 
-                image = Image.open(uploaded_file).convert("RGB")
-
-                st.image(
-                    image,
-                    caption="Uploaded Oral Image",
-                    use_container_width=True
+                st.write(
+                    f"**{format_class_name(class_name)}** — {score:.2f}%"
                 )
 
-                image_hash = hashlib.md5(
-                    uploaded_file.getvalue()
-                ).hexdigest()
+                st.progress(float(score / 100))
 
-                if st.session_state.get(hash_key) != image_hash:
-
-                    st.session_state[state_key] = None
-                    st.session_state[hash_key] = image_hash
-
-                predict_button = st.button(
-                    "Predict Result",
-                    key=button_key,
-                    use_container_width=True
+            if result["class"].lower() == "cancer":
+                st.warning(
+                    "The model classified this image as Cancer. "
+                    "Please arrange a prompt examination by a qualified "
+                    "dental or medical professional."
                 )
+                st.markdown("**Referral Decision: Professional evaluation recommended**")
 
             else:
-                predict_button = False
+                st.info(
+                    "The model classified this image as Non-Cancer. "
+                    "This result does not rule out disease. Consult a "
+                    "professional if you have symptoms or concerns."
+                )
+                st.markdown("**Referral Decision: Based on clinical symptoms and professional assessment**")
 
-    with right:
+        else:
+            st.info("Upload an image and select Predict Cancer Result.")
 
-        with st.container(border=True):
+    st.markdown("""
+    <div class="footer">
+        Cancer screening output is an AI-assisted result, not a diagnosis.
+    </div>
+    """, unsafe_allow_html=True)
 
+
+# =========================================================
+# INTRAORAL DISEASE CLASSIFICATION PAGE
+# =========================================================
+
+def intraoral_screening_page():
+
+    page_header(
+        "MODEL 02",
+        "Intraoral Disease Classification",
+        "Upload a clear intraoral image to identify the predicted category."
+    )
+
+    try:
+        model, class_names = load_intraoral_model()
+
+    except Exception as error:
+        st.error(f"Unable to load the intraoral model: {error}")
+        return
+
+    upload_col, result_col = st.columns(
+        [1, 1],
+        gap="large"
+    )
+
+    with upload_col:
+        st.markdown("### Upload Image")
+
+        uploaded_file = st.file_uploader(
+            "Choose an intraoral image",
+            type=["jpg", "jpeg", "png"],
+            key="intraoral_upload"
+        )
+
+        if uploaded_file:
+            image = Image.open(uploaded_file).convert("RGB")
+
+            st.image(
+                image,
+                caption="Uploaded intraoral image",
+                use_container_width=True
+            )
+
+    with result_col:
+        st.markdown("### Classification Result")
+
+        if uploaded_file:
+            if st.button(
+                "Predict Disease Result",
+                key="predict_intraoral"
+            ):
+                with st.spinner("Analysing intraoral image..."):
+                    image = Image.open(uploaded_file).convert("RGB")
+                    probabilities = predict_image(model, image)
+
+                predicted_index = max(
+                    range(len(probabilities)),
+                    key=lambda i: probabilities[i]
+                )
+
+                predicted_class = class_names[predicted_index]
+                confidence = probabilities[predicted_index] * 100
+
+                st.session_state.intraoral_result = {
+                    "class": predicted_class,
+                    "confidence": confidence,
+                    "probabilities": probabilities,
+                    "classes": class_names
+                }
+
+        result = st.session_state.get("intraoral_result")
+
+        if result:
             st.markdown(
-                '<div class="card-heading">Screening Result</div>',
+                f"""
+                <div class="result-card">
+                    <div class="result-heading">Predicted Disease Category</div>
+                    <div class="result-value">
+                        {format_class_name(result["class"])}
+                    </div>
+                    <p>Model score: {result["confidence"]:.2f}%</p>
+                </div>
+                """,
                 unsafe_allow_html=True
             )
 
-            if uploaded_file is None:
+            st.markdown("#### Prediction Analysis")
 
-                st.info("Upload an image to view the screening result.")
+            for i, class_name in enumerate(result["classes"]):
+                score = result["probabilities"][i] * 100
 
-            elif predict_button:
-
-                try:
-
-                    with st.spinner("Analyzing image..."):
-
-                        model, class_names = model_function()
-
-                        prediction, confidence, results = predict_image(
-                            model,
-                            image,
-                            class_names
-                        )
-
-                        st.session_state[state_key] = {
-                            "prediction": prediction,
-                            "confidence": confidence,
-                            "results": results
-                        }
-
-                except Exception as e:
-
-                    st.error(f"Unable to process image: {e}")
-
-            result = st.session_state.get(state_key)
-
-            if result is not None:
-
-                prediction = result["prediction"]
-                confidence = result["confidence"]
-                results = result["results"]
-
-                display_name = prediction.replace("_", " ")
-
-                st.markdown(
-                    f"""
-                    <div class="result-card">
-                        <div class="result-label">PREDICTED RESULT</div>
-                        <div class="result-value">{display_name}</div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True
+                st.write(
+                    f"**{format_class_name(class_name)}** — {score:.2f}%"
                 )
 
-                st.metric(
-                    "Model Confidence Score",
-                    f"{confidence:.2f}%"
-                )
+                st.progress(float(score / 100))
 
-                st.markdown("#### Probability Analysis")
+            st.info(
+                "This is an AI-assisted classification result, not a "
+                "confirmed diagnosis. Please consult a qualified dental "
+                "professional for examination and treatment advice."
+            )
 
-                for class_name, score in sorted(
-                    results.items(),
-                    key=lambda item: item[1],
-                    reverse=True
-                ):
+        else:
+            st.info(
+                "Upload an intraoral image and select Predict Disease Result."
+            )
 
-                    display_class = class_name.replace("_", " ")
-
-                    st.write(
-                        f"**{display_class}** — {score:.2f}%"
-                    )
-
-                    st.progress(
-                        min(max(score / 100, 0.0), 1.0)
-                    )
-
-                if is_cancer:
-
-                    if prediction == "Cancer":
-
-                        st.warning(
-                            "The model classified this image as Cancer. "
-                            "Prompt professional assessment is important."
-                        )
-
-                    else:
-
-                        st.info(
-                            "The model classified this image as Non-Cancer. "
-                            "This result does not rule out disease."
-                        )
-
-                else:
-
-                    st.info(
-                        "AI classification result only. "
-                        "Consult a qualified dental professional "
-                        "for clinical assessment."
-                    )
+    st.markdown("""
+    <div class="footer">
+        Intraoral Disease Classification | AI-assisted screening
+    </div>
+    """, unsafe_allow_html=True)
 
 
-# =====================================================
-# ORAL CANCER PAGE
-# =====================================================
+# =========================================================
+# SIDEBAR NAVIGATION
+# =========================================================
+
+if "page" not in st.session_state:
+    st.session_state.page = "Home"
+
+with st.sidebar:
+
+    st.markdown(
+        """
+        <h2 style="color:white;">🦷 OralCare</h2>
+        <p style="color:#c8dfda;">
+            ORAL SCREENING PLATFORM
+        </p>
+        <hr>
+        """,
+        unsafe_allow_html=True
+    )
+
+    page = st.radio(
+        "MENU",
+        [
+            "Home",
+            "Oral Cancer Screening",
+            "Intraoral Disease Classification"
+        ],
+        index=[
+            "Home",
+            "Oral Cancer Screening",
+            "Intraoral Disease Classification"
+        ].index(st.session_state.page)
+    )
+
+    st.session_state.page = page
+
+    st.markdown(
+        """
+        <hr>
+        <p style="font-size:12px;color:#c8dfda;">
+            AI-assisted screening platform
+        </p>
+        """,
+        unsafe_allow_html=True
+    )
+
+
+# =========================================================
+# MAIN PAGE ROUTING
+# =========================================================
+
+if page == "Home":
+    home_page()
 
 elif page == "Oral Cancer Screening":
-
-    screening_page(
-        title="Oral Cancer Screening",
-        description=(
-            "Upload a clear oral image to screen it using "
-            "the trained oral cancer classification model."
-        ),
-        model_function=load_cancer_model,
-        state_key="cancer_prediction",
-        hash_key="cancer_image_hash",
-        upload_key="cancer_upload",
-        button_key="cancer_predict",
-        is_cancer=True
-    )
-
-
-# =====================================================
-# INTRAORAL DISEASE PAGE
-# =====================================================
+    cancer_screening_page()
 
 elif page == "Intraoral Disease Classification":
+    intraoral_screening_page()
 
-    screening_page(
-        title="Intraoral Disease Classification",
-        description=(
-            "Upload an intraoral image to classify it "
-            "into one of six disease categories."
-        ),
-        model_function=load_intraoral_model,
-        state_key="intraoral_prediction",
-        hash_key="intraoral_image_hash",
-        upload_key="intraoral_upload",
-        button_key="intraoral_predict",
-        is_cancer=False
-    )
-
-
-# =====================================================
-# FOOTER
-# =====================================================
-
-st.markdown("""
-<div class="footer">
-    OralCare Research Prototype |
-    AI-assisted oral image screening only.
-    Model scores are not clinically validated diagnoses.
-    Consult a qualified dental professional.
-</div>
-""", unsafe_allow_html=True)
+else:
+    home_page()
